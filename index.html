@@ -9,10 +9,9 @@
     font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;
     -webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
   canvas{display:block}
-  #hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
-    background:rgba(255,255,255,.88);color:#8a6656;padding:10px 18px;border-radius:999px;
-    font-size:16px;box-shadow:0 4px 14px rgba(200,150,120,.25);transition:opacity .8s;
-    pointer-events:none;white-space:nowrap}
+  #hint{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:88vw;text-align:center;
+    background:rgba(255,255,255,.88);color:#8a6656;padding:10px 18px;border-radius:22px;line-height:1.6;
+    font-size:15px;box-shadow:0 4px 14px rgba(200,150,120,.25);transition:opacity .8s;pointer-events:none}
   #sound{position:fixed;right:14px;top:14px;width:46px;height:46px;border-radius:50%;border:none;
     background:rgba(255,255,255,.88);font-size:20px;box-shadow:0 4px 14px rgba(200,150,120,.25);cursor:pointer}
   .pop{position:fixed;pointer-events:none;font-size:28px;animation:floatUp 1.4s ease-out forwards}
@@ -25,7 +24,7 @@
 </style>
 </head>
 <body>
-<div id="hint">點貓咪摸摸 🐾　點地板丟毛線球 🧶</div>
+<div id="hint">點貓咪，牠會倒下 🐾　再點或滑滑肚子 💗<br>點地板丟毛線球 🧶</div>
 <button id="sound" aria-label="聲音開關">🔊</button>
 <div id="fail">貓咪沒有出現 😿<br>請確認有連上網路，再重新整理一次。</div>
 
@@ -53,7 +52,7 @@ const camDir = new THREE.Vector3(0.34, 0.42, 0.84).normalize();
 function fit() {
   const a = innerWidth / innerHeight;
   camera.aspect = a;
-  const d = Math.max(9.5, 7.2 / a);          // 直的手機螢幕拉遠一點，房間才放得下
+  const d = Math.max(9.5, 7.2 / a);           // 直的手機螢幕拉遠一點，房間才放得下
   camera.position.copy(camDir).multiplyScalar(d).add(lookTarget);
   camera.lookAt(lookTarget);
   camera.updateProjectionMatrix();
@@ -73,6 +72,7 @@ grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
 const toon = (c, extra = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: grad, ...extra });
 const flat = (c, extra = {}) => new THREE.MeshBasicMaterial({ color: c, ...extra });
 const ball = (r, m, w = 20, h = 14) => new THREE.Mesh(new THREE.SphereGeometry(r, w, h), m);
+const rand = (a, b) => a + Math.random() * (b - a);
 
 // ---------- 明亮小房間 ----------
 const ROOM = 6, HALF = ROOM / 2;
@@ -129,78 +129,13 @@ function blobShadow(r) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.02; scene.add(m); return m;
 }
 
-// ---------- 圓滾滾的貓 ----------
-const fur = toon('#f7bf7e'), cream = toon('#fff0dc'), pink = toon('#ffb3c1');
-const dark = flat('#3a2a2a'), white = flat('#ffffff');
-
-const cat = new THREE.Group(); scene.add(cat);
-cat.scale.setScalar(1.25);
-const body = new THREE.Group(); cat.add(body);          // 這層拿來壓扁、拉長、跳
-const torso = ball(0.5, fur); torso.scale.set(1, 0.85, 1.15); torso.position.set(0, 0.48, 0); body.add(torso);
-const belly = ball(0.42, cream); belly.scale.set(0.9, 0.8, 0.7); belly.position.set(0, 0.42, 0.28); body.add(belly);
-
-const head = new THREE.Group(); head.position.set(0, 1.12, 0.32); body.add(head);
-const skull = ball(0.56, fur, 28, 20); skull.scale.set(1.12, 0.95, 1); head.add(skull);
-const muzzle = ball(0.22, cream); muzzle.scale.set(1.3, 0.8, 0.8); muzzle.position.set(0, -0.17, 0.44); head.add(muzzle);
-const nose = ball(0.055, pink); nose.position.set(0, -0.08, 0.6); head.add(nose);
-for (const s of [-1, 1]) {
-  const ear = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.44, 16), fur);
-  ear.position.set(s * 0.36, 0.52, -0.02); ear.rotation.z = -s * 0.32; head.add(ear);
-  const inner = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 16), pink);
-  inner.position.set(s * 0.35, 0.5, 0.08); inner.rotation.z = -s * 0.32; head.add(inner);
-  const cheek = ball(0.08, flat('#ff9fb0', { transparent: true, opacity: 0.5 }));
-  cheek.scale.set(1.1, 0.6, 0.3); cheek.position.set(s * 0.37, -0.12, 0.43); head.add(cheek);
-}
-// ω 小嘴
-for (const s of [-1, 1]) {
-  const m = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 12, Math.PI), dark);
-  m.rotation.z = Math.PI; m.position.set(s * 0.045, -0.165, 0.612); head.add(m);
-}
-// 睜開的眼睛（會眨）
-const eyesOpen = new THREE.Group(); head.add(eyesOpen);
-for (const s of [-1, 1]) {
-  const e = new THREE.Group(); e.position.set(s * 0.24, 0.06, 0.46); eyesOpen.add(e);
-  const pupil = ball(0.12, dark); pupil.scale.set(0.85, 1.12, 0.6); e.add(pupil);
-  const shine = ball(0.04, white, 10, 8); shine.position.set(0.035, 0.05, 0.065); e.add(shine);
-  const shine2 = ball(0.018, white, 8, 6); shine2.position.set(-0.03, -0.04, 0.07); e.add(shine2);
-}
-// 舒服瞇起來的眼睛 ^ ^
-const eyesHappy = new THREE.Group(); eyesHappy.visible = false; head.add(eyesHappy);
-for (const s of [-1, 1]) {
-  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 6, 16, Math.PI), dark);
-  arc.position.set(s * 0.24, 0.04, 0.5); eyesHappy.add(arc);
-}
-// 腳
-const paws = [];
-for (const [x, z] of [[-0.24, 0.38], [0.24, 0.38], [-0.27, -0.36], [0.27, -0.36]]) {
-  const p = ball(0.14, cream); p.scale.set(1, 0.75, 1.1); p.position.set(x, 0.09, z); body.add(p);
-  p.userData.baseZ = z; paws.push(p);
-}
-// 尾巴（一串小球，會甩）
-const tail = [];
-for (let i = 0; i < 8; i++) { const t = ball(0.11 - i * 0.005, fur, 12, 10); body.add(t); tail.push(t); }
-
-// 好點的隱形範圍（手機手指比較粗）
-const catHit = ball(0.95, flat('#000', { transparent: true, opacity: 0, depthWrite: false }));
-catHit.scale.set(0.95, 1.05, 1.05); catHit.position.set(0, 0.8, 0.1); cat.add(catHit);
-const catShadow = blobShadow(0.62);
-
-// ---------- 毛線球 ----------
-let yarn = null;
-const YR = 0.22;
-function makeYarn(x, z) {
-  const g = new THREE.Group();
-  g.add(ball(YR, toon('#f59cc0'), 18, 14));
-  for (let i = 0; i < 4; i++) {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(YR * 0.98, 0.018, 6, 28), toon('#e679a8'));
-    ring.rotation.set(Math.random() * 3, Math.random() * 3, 0); g.add(ring);
-  }
-  g.position.set(x, YR, z); scene.add(g);
-  return { mesh: g, vel: new THREE.Vector3(), shadow: blobShadow(0.24) };
-}
+// 貓和球只在看得到的範圍裡（前面、左邊靠近鏡頭的地方會被切掉）
+const LIM = HALF - 0.6;
+const BOX = { x0: -2.0, x1: LIM, z0: -LIM, z1: 1.5 };
+const clampRoom = v => { v.x = THREE.MathUtils.clamp(v.x, BOX.x0, BOX.x1); v.z = THREE.MathUtils.clamp(v.z, BOX.z0, BOX.z1); return v; };
 
 // ---------- 聲音（程式自己合成，不用外部音檔）----------
-let ac = null, purrGain = null, muted = false;
+let ac = null, purrGain = null, muted = false, purring = false;
 function ensureAudio() {
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -219,7 +154,10 @@ function ensureAudio() {
   }
   if (ac.state === 'suspended') ac.resume();
 }
-function setPurr(on) { if (purrGain) purrGain.gain.setTargetAtTime(on && !muted ? 0.5 : 0, ac.currentTime, 0.15); }
+function setPurr(on) {
+  if (on === purring) return; purring = on;
+  if (purrGain) purrGain.gain.setTargetAtTime(on && !muted ? 0.5 : 0, ac.currentTime, 0.15);
+}
 function boop(f = 520) {
   if (!ac || muted) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
@@ -230,7 +168,7 @@ function boop(f = 520) {
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('pointerdown', e => {
   e.stopPropagation(); muted = !muted; soundBtn.textContent = muted ? '🔇' : '🔊';
-  if (muted) setPurr(false); else if (state === 'pet') setPurr(true);
+  const was = purring; purring = !was; setPurr(was);   // 重新套用音量
 });
 
 // ---------- 飄起來的小愛心 ----------
@@ -245,69 +183,310 @@ function floatEmoji(worldPos, emoji = '💗') {
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1400);
 }
-const headWorld = () => head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5, 0));
 
-// ---------- 小工具 ----------
-const LIM = HALF - 0.6;
-// 貓和球只在看得到的範圍裡（前面、左邊靠近鏡頭的地方會被切掉）
-const BOX = { x0: -2.0, x1: LIM, z0: -LIM, z1: 1.5 };
-const clampRoom = v => { v.x = THREE.MathUtils.clamp(v.x, BOX.x0, BOX.x1); v.z = THREE.MathUtils.clamp(v.z, BOX.z0, BOX.z1); return v; };
-function turnToward(x, z, dt, speed = 8) {
-  const want = Math.atan2(x - cat.position.x, z - cat.position.z);
-  let diff = want - cat.rotation.y;
-  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-  cat.rotation.y += diff * Math.min(1, dt * speed);
+// ---------- 毛線球 ----------
+let yarn = null;
+const YR = 0.22;
+function makeYarn(x, z) {
+  const g = new THREE.Group();
+  g.add(ball(YR, toon('#f59cc0'), 18, 14));
+  for (let i = 0; i < 4; i++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(YR * 0.98, 0.018, 6, 28), toon('#e679a8'));
+    ring.rotation.set(Math.random() * 3, Math.random() * 3, 0); g.add(ring);
+  }
+  g.position.set(x, YR, z); scene.add(g);
+  return { mesh: g, vel: new THREE.Vector3(), shadow: blobShadow(0.24) };
 }
-const rand = (a, b) => a + Math.random() * (b - a);
 
-// ---------- 貓咪在做什麼 ----------
-let state = 'idle', stateT = 0, nextIdea = rand(4, 7), petLeft = 0;
-let walkTarget = new THREE.Vector3(), hopT = 0;
-let blinkIn = rand(2, 4), blinkT = -1;
-let pounceFrom = new THREE.Vector3(), pounceTo = new THREE.Vector3();
-let interactions = 0;
-function setState(s) { state = s; stateT = 0; }
+// ---------- 貓咪工廠（白貓、黑貓都從這裡做出來）----------
+const cats = [];
+function makeCat(o) {
+  const furM = toon(o.fur), bellyM = toon(o.belly), muzM = toon(o.muzzle), pinkM = toon('#ffb3c1');
+  const lineM = flat(o.line), pupilM = flat('#2b2230'), whiteM = flat('#ffffff');
+  const up = o.legs;                                     // 腿多長（黑貓長一點）
 
-function startPet() {
-  ensureAudio();
-  if (state !== 'pet') setState('pet');
-  petLeft = 2.4;
-  setPurr(true);
-  floatEmoji(headWorld());
-  setTimeout(() => floatEmoji(headWorld()), 180);
+  const root = new THREE.Group(); root.scale.setScalar(o.size); scene.add(root);
+  const body = new THREE.Group(); root.add(body);       // 這層拿來壓扁、跳、倒下
+  const torso = ball(0.5, furM); torso.scale.set(1, 0.85, 1.15); torso.position.set(0, 0.48 + up, 0); body.add(torso);
+  const belly = ball(0.42, bellyM); belly.scale.set(0.9, 0.8, 0.7); belly.position.set(0, 0.42 + up, 0.28); body.add(belly);
+
+  const head = new THREE.Group(); head.position.set(0, 1.12 + up, 0.32); body.add(head);
+  const skull = ball(0.56, furM, 28, 20); skull.scale.set(1.12, 0.95, 1); head.add(skull);
+  const muzzle = ball(0.22, muzM); muzzle.scale.set(1.3, 0.8, 0.8); muzzle.position.set(0, -0.17, 0.44); head.add(muzzle);
+  const nose = ball(0.055, pinkM); nose.position.set(0, -0.08, 0.6); head.add(nose);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.44, 16), furM);
+    ear.position.set(s * 0.36, 0.52, -0.02); ear.rotation.z = -s * 0.32; head.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 16), pinkM);
+    inner.position.set(s * 0.35, 0.5, 0.08); inner.rotation.z = -s * 0.32; head.add(inner);
+    const cheek = ball(0.08, flat('#ff9fb0', { transparent: true, opacity: 0.55 }));
+    cheek.scale.set(1.1, 0.6, 0.3); cheek.position.set(s * 0.37, -0.12, 0.43); head.add(cheek);
+    const m = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 12, Math.PI), lineM);   // ω 小嘴
+    m.rotation.z = Math.PI; m.position.set(s * 0.045, -0.165, 0.612); head.add(m);
+  }
+  // 睜開的眼睛：彩色眼珠＋黑瞳孔＋亮點
+  const eyesOpen = new THREE.Group(); head.add(eyesOpen);
+  for (const s of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(s * 0.24, 0.06, 0.46); eyesOpen.add(e);
+    const iris = ball(0.12, flat(o.iris)); iris.scale.set(0.85, 1.12, 0.6); e.add(iris);
+    const pupil = ball(0.075, pupilM); pupil.scale.set(0.8, 1.15, 0.6); pupil.position.z = 0.03; e.add(pupil);
+    const shine = ball(0.04, whiteM, 10, 8); shine.position.set(0.035, 0.05, 0.07); e.add(shine);
+    const shine2 = ball(0.018, whiteM, 8, 6); shine2.position.set(-0.03, -0.04, 0.075); e.add(shine2);
+  }
+  // 舒服瞇起來的眼睛 ^ ^
+  const eyesHappy = new THREE.Group(); eyesHappy.visible = false; head.add(eyesHappy);
+  for (const s of [-1, 1]) {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 6, 16, Math.PI), lineM);
+    arc.position.set(s * 0.24, 0.04, 0.5); eyesHappy.add(arc);
+  }
+  // 腿（短短的膠囊）
+  const legs = [];
+  const legLen = 0.02 + up;
+  for (const [x, z] of [[-0.24, 0.36], [0.24, 0.36], [-0.27, -0.36], [0.27, -0.36]]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, legLen, 4, 12), bellyM);
+    leg.position.set(x, 0.13 + legLen / 2, z); leg.scale.z = 1.1; body.add(leg);
+    leg.userData.baseZ = z; legs.push(leg);
+  }
+  // 尾巴（一串小球，會甩）
+  const tail = [];
+  for (let i = 0; i < 8; i++) { const t = ball(0.11 - i * 0.005, furM, 12, 10); body.add(t); tail.push(t); }
+
+  // 好點的隱形範圍（手機手指比較粗）；放在 body 裡，倒下時會跟著倒
+  const hit = ball(0.95, flat('#000', { transparent: true, opacity: 0, depthWrite: false }));
+  hit.scale.set(0.95, 1.05 + up, 1.05); hit.position.set(0, 0.8 + up / 2, 0.1); body.add(hit);
+  const shadow = blobShadow(0.62 * o.size);
+
+  root.position.set(o.x, 0, o.z); root.rotation.y = o.face;
+
+  const C = {
+    name: o.name, root, body, head, hit, size: o.size, up,
+    state: 'idle', t: 0, nextIdea: rand(3, 6), blinkIn: rand(1, 4), blinkT: -1, hopT: 0,
+    walkTarget: new THREE.Vector3(), pFrom: new THREE.Vector3(), pTo: new THREE.Vector3(),
+    lie: 0, rubLeft: 0, lieLeft: 0, heartCd: 0, after: null,
+  };
+  hit.userData.cat = C;
+  const set = s => { C.state = s; C.t = 0; };
+  C.set = set;
+  C.headWorld = () => head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.5 * o.size, 0));
+  C.bellyWorld = () => belly.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.3, 0));
+
+  function turnToward(x, z, dt, speed = 8) {
+    const want = Math.atan2(x - root.position.x, z - root.position.z);
+    let diff = want - root.rotation.y;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    root.rotation.y += diff * Math.min(1, dt * speed);
+  }
+
+  // 被點到
+  C.tap = () => {
+    if (C.state === 'lying') { C.rub(); return; }
+    if (['flop', 'getup', 'pounce'].includes(C.state)) return;
+    set('flop'); boop(380);
+    floatEmoji(C.headWorld(), '💫');
+  };
+  // 嚕肚子
+  C.rub = () => {
+    if (C.state !== 'lying') return;
+    C.rubLeft = 1.8; C.lieLeft = 5;
+    if (C.heartCd <= 0) { floatEmoji(C.bellyWorld(), Math.random() < 0.2 ? '✨' : '💗'); C.heartCd = 0.25; }
+  };
+  // 毛線球來了
+  C.seeYarn = () => {
+    if (C.state === 'pounce') return;
+    if (C.state === 'lying' || C.state === 'flop') { C.after = 'chase'; set('getup'); return; }
+    if (C.state === 'getup') { C.after = 'chase'; return; }
+    if (C.state !== 'chase') floatEmoji(C.headWorld(), '❗');
+    set('chase');
+  };
+
+  C.update = (dt, t) => {
+    C.t += dt; C.heartCd -= dt;
+    let eyesClosed = false, tailSpeed = 2, tailAmp = 0.35, moving = false, moveSpeed = 0, kneading = false;
+    body.position.set(0, 0, 0); body.scale.set(1, 1, 1); body.rotation.set(0, 0, 0);
+    head.rotation.set(0, 0, 0);
+    const st = C.state;
+
+    if (st === 'idle') {
+      body.scale.y = 1 + Math.sin(t * 2.2 + o.x) * 0.02;          // 呼吸
+      head.rotation.z = Math.sin(t * 0.8 + o.z) * 0.08;
+      C.nextIdea -= dt;
+      if (C.nextIdea <= 0) {
+        C.nextIdea = rand(5, 9);
+        if (Math.random() < 0.65) {
+          C.walkTarget.set(rand(BOX.x0, BOX.x1), 0, rand(BOX.z0, BOX.z1)); set('walk');
+        } else { set('spin'); floatEmoji(C.headWorld(), '🎵'); boop(o.size > 1.2 ? 560 : 760); }
+      }
+    } else if (st === 'walk') {
+      moving = true; moveSpeed = 1.1;
+      turnToward(C.walkTarget.x, C.walkTarget.z, dt, 5);
+      if (Math.hypot(C.walkTarget.x - root.position.x, C.walkTarget.z - root.position.z) < 0.15) set('idle');
+    } else if (st === 'spin') {
+      const u = Math.min(C.t / 0.75, 1);
+      body.position.y = Math.sin(u * Math.PI) * 0.45;
+      root.rotation.y += Math.PI * 2 * dt / 0.75;
+      eyesClosed = true; tailSpeed = 8;
+      if (u >= 1) set('idle');
+    } else if (st === 'flop' || st === 'lying' || st === 'getup') {
+      // 先轉向鏡頭，再咚一聲側躺，露出肚子
+      turnToward(camera.position.x, camera.position.z, dt, st === 'flop' ? 10 : 3);
+      if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = 4.5; } }
+      if (st === 'getup') {
+        C.lie = Math.max(0, C.lie - dt / 0.4);
+        if (C.lie <= 0) { const nx = C.after || 'idle'; C.after = null; set(nx); C.nextIdea = rand(3, 6); }
+      }
+      if (st === 'lying') {
+        C.rubLeft -= dt; C.lieLeft -= dt;
+        if (C.rubLeft > 0) { eyesClosed = true; kneading = true; tailSpeed = 1.5; }
+        if (C.lieLeft <= 0) set('getup');
+      }
+      tailAmp = 0.25;
+    } else if (st === 'chase') {
+      tailSpeed = 6; tailAmp = 0.5;
+      if (!yarn) set('idle');
+      else {
+        const yp = yarn.mesh.position;
+        turnToward(yp.x, yp.z, dt, 9);
+        const dist = Math.hypot(yp.x - root.position.x, yp.z - root.position.z);
+        const someonePouncing = cats.some(c => c !== C && c.state === 'pounce');
+        if (dist > 0.75 * o.size + 0.2) { moving = true; moveSpeed = 2.6; }
+        else if (yarn.vel.length() < 0.8 && !someonePouncing) {
+          C.pFrom.copy(root.position);
+          const dir = tmpV.set(yp.x - root.position.x, 0, yp.z - root.position.z).normalize();
+          C.pTo.set(yp.x - dir.x * 0.4, 0, yp.z - dir.z * 0.4);
+          set('pounce');
+        } else { body.scale.y = 0.9; }                         // 蹲低盯著看
+      }
+    } else if (st === 'pounce') {
+      tailSpeed = 10;
+      if (C.t < 0.2) { body.scale.set(1.12, 0.78, 1.1); }   // 屁股扭扭準備撲
+      else {
+        const u = Math.min((C.t - 0.2) / 0.4, 1);
+        root.position.lerpVectors(C.pFrom, C.pTo, u);
+        body.position.y = Math.sin(u * Math.PI) * 0.7;
+        body.scale.set(0.92, 1.12, 0.95);
+        if (u >= 1) {
+          const a = root.rotation.y + rand(-0.9, 0.9);
+          if (yarn) yarn.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(rand(2.2, 3.2));
+          boop(480);
+          floatEmoji(C.headWorld(), '✨');
+          setTimeout(() => floatEmoji(C.headWorld()), 200);
+          set('happy');
+        }
+      }
+    } else if (st === 'happy') {
+      eyesClosed = true; tailSpeed = 9; tailAmp = 0.55;
+      body.position.y = Math.abs(Math.sin(C.t * 9)) * 0.08;
+      if (C.t > 1.3) { set('idle'); C.nextIdea = rand(4, 7); }
+    }
+
+    // 倒下的姿勢（側躺、腳朝外、頭抬一點看妳）
+    if (C.lie > 0) {
+      const e = C.lie * C.lie * (3 - 2 * C.lie);
+      const h = 0.48 + up;
+      body.rotation.z = 1.35 * e;
+      body.position.x += h * 0.6 * e;
+      body.position.y += (0.5 - 0.22 * h) * e;
+      head.rotation.z = -0.55 * e;
+      if (st === 'lying' && !kneading) body.scale.y = 1 + Math.sin(t * 2) * 0.02;
+      if (kneading) body.scale.x = 1 + Math.sin(t * 50) * 0.01;   // 呼嚕呼嚕的震動
+    }
+
+    // 走路：一彈一彈、前腳交替
+    if (moving) {
+      C.hopT += dt * (moveSpeed > 2 ? 14 : 9);
+      const fwd = tmpV.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
+      root.position.addScaledVector(fwd, moveSpeed * dt);
+      clampRoom(root.position);
+      body.position.y += Math.abs(Math.sin(C.hopT)) * (moveSpeed > 2 ? 0.12 : 0.07);
+      head.rotation.x = Math.sin(C.hopT * 2) * 0.05;
+    }
+    legs.forEach((p, i) => {
+      p.position.z = p.userData.baseZ + (moving ? Math.sin(C.hopT + (i % 2 ? Math.PI : 0)) * 0.1 : 0);
+      p.rotation.x = kneading ? Math.sin(t * 12 + i * 1.7) * 0.5 : (C.lie > 0 ? Math.sin(t * 1.5 + i) * 0.12 : 0);
+    });
+
+    // 眨眼
+    eyesOpen.visible = !eyesClosed; eyesHappy.visible = eyesClosed;
+    C.blinkIn -= dt;
+    if (C.blinkIn <= 0 && C.blinkT < 0) { C.blinkT = 0; C.blinkIn = rand(2, 5); }
+    let ey = 1;
+    if (C.blinkT >= 0) { C.blinkT += dt; ey = Math.abs(Math.cos(C.blinkT / 0.16 * Math.PI)) * 0.9 + 0.1; if (C.blinkT > 0.16) C.blinkT = -1; }
+    eyesOpen.scale.y = ey;
+
+    // 尾巴
+    tail.forEach((s, i) => {
+      const k = i / (tail.length - 1);
+      s.position.set(
+        Math.sin(t * tailSpeed - i * 0.55 + o.x) * tailAmp * k,
+        0.42 + up + k * 0.85 - k * k * 0.25,
+        -0.55 - k * 0.32 + k * k * 0.1);
+    });
+
+    shadow.position.set(root.position.x, 0.02, root.position.z);
+    const sc = (1 - Math.min(body.position.y * (1 - C.lie), 0.7) * 0.5) * (1 + C.lie * 0.4);
+    shadow.scale.set(sc, sc, sc);
+  };
+  cats.push(C);
+  return C;
 }
-function throwYarn(point) {
-  ensureAudio();
-  clampRoom(point);
-  if (!yarn) yarn = makeYarn(THREE.MathUtils.clamp(point.x, -2, 2), LIM + 0.3);
-  yarn.vel.set(point.x - yarn.mesh.position.x, 0, point.z - yarn.mesh.position.z).multiplyScalar(1.8);
-  if (state !== 'pounce') {
-    if (state === 'pet') setPurr(false);
-    if (state !== 'chase') floatEmoji(headWorld(), '❗');
-    setState('chase');
+
+// 黑貓：高一點、金黃色眼睛；白貓：矮一點、藍眼睛
+makeCat({ name: '黑貓', size: 1.28, legs: 0.2, fur: '#3b3742', belly: '#4b4653', muzzle: '#56505e',
+  iris: '#f6cf55', line: '#f3e7cf', x: -0.7, z: -0.2, face: 0.5 });
+makeCat({ name: '白貓', size: 1.02, legs: 0, fur: '#fbf7f2', belly: '#ffffff', muzzle: '#ffffff',
+  iris: '#8cc7f0', line: '#3a2a2a', x: 1.1, z: 0.7, face: -0.2 });
+
+// 兩隻貓不要疊在一起
+function separate() {
+  for (let i = 0; i < cats.length; i++) for (let j = i + 1; j < cats.length; j++) {
+    const a = cats[i], b = cats[j];
+    const dx = b.root.position.x - a.root.position.x, dz = b.root.position.z - a.root.position.z;
+    const d = Math.hypot(dx, dz) || 0.001, min = 0.6 * (a.size + b.size) + 0.15;
+    if (d < min) {
+      const push = (min - d) / 2, nx = dx / d, nz = dz / d;
+      if (a.state !== 'pounce') { a.root.position.x -= nx * push; a.root.position.z -= nz * push; clampRoom(a.root.position); }
+      if (b.state !== 'pounce') { b.root.position.x += nx * push; b.root.position.z += nz * push; clampRoom(b.root.position); }
+    }
   }
 }
 
-// ---------- 點擊（手機、電腦都一樣）----------
+function throwYarn(point) {
+  clampRoom(point);
+  if (!yarn) yarn = makeYarn(THREE.MathUtils.clamp(point.x, -2, 2), BOX.z1 + 0.3);
+  yarn.vel.set(point.x - yarn.mesh.position.x, 0, point.z - yarn.mesh.position.z).multiplyScalar(1.8);
+  cats.forEach(c => c.seeYarn());
+}
+
+// ---------- 點擊、滑動（手機、電腦都一樣）----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const hint = document.getElementById('hint');
-renderer.domElement.addEventListener('pointerdown', e => {
+const catHits = () => cats.map(c => c.hit);
+let pressing = false, interactions = 0;
+function aim(e) {
   ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const hit = ray.intersectObjects([catHit, floor, rug, sunPatch], false)[0];
+}
+renderer.domElement.addEventListener('pointerdown', e => {
+  ensureAudio();
+  pressing = true;
+  aim(e);
+  const hit = ray.intersectObjects([...catHits(), floor, rug, sunPatch], false)[0];
   if (!hit) return;
-  if (hit.object === catHit) startPet(); else throwYarn(hit.point.clone());
-  if (++interactions === 3) hint.style.opacity = 0;
+  if (hit.object.userData.cat) hit.object.userData.cat.tap(); else throwYarn(hit.point.clone());
+  if (++interactions === 4) hint.style.opacity = 0;
 });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!pressing) return;
+  aim(e);
+  const hit = ray.intersectObjects(catHits(), false)[0];
+  if (hit) hit.object.userData.cat.rub();                // 在肚子上滑滑 = 嚕肚子
+});
+addEventListener('pointerup', () => { pressing = false; });
+addEventListener('pointercancel', () => { pressing = false; });
 
 // ---------- 每一格畫面 ----------
 const clock = new THREE.Clock();
 function update(dt, t) {
-  stateT += dt;
-  let eyesClosed = false, tailSpeed = 2, tailAmp = 0.35, moving = false, moveSpeed = 0;
-  body.position.y = 0; body.scale.set(1, 1, 1); head.rotation.set(0, 0, 0);
-
-  // 毛線球滾動
   if (yarn) {
     const p = yarn.mesh.position, v = yarn.vel;
     p.addScaledVector(v, dt);
@@ -321,105 +500,9 @@ function update(dt, t) {
     if (sp > 0.001) yarn.mesh.rotateOnWorldAxis(tmpV.set(v.z, 0, -v.x).normalize(), sp * dt / YR);
     yarn.shadow.position.set(p.x, 0.02, p.z);
   }
-
-  if (state === 'idle') {
-    body.scale.y = 1 + Math.sin(t * 2.2) * 0.02;          // 呼吸
-    head.rotation.z = Math.sin(t * 0.8) * 0.08;
-    nextIdea -= dt;
-    if (nextIdea <= 0) {
-      nextIdea = rand(5, 9);
-      if (Math.random() < 0.65) {
-        walkTarget.set(rand(BOX.x0, BOX.x1), 0, rand(BOX.z0, BOX.z1)); setState('walk');
-      } else { setState('spin'); floatEmoji(headWorld(), '🎵'); boop(700); }
-    }
-  } else if (state === 'walk') {
-    moving = true; moveSpeed = 1.1;
-    turnToward(walkTarget.x, walkTarget.z, dt, 5);
-    if (cat.position.distanceTo(walkTarget) < 0.15) setState('idle');
-  } else if (state === 'spin') {
-    const u = Math.min(stateT / 0.75, 1);
-    body.position.y = Math.sin(u * Math.PI) * 0.45;
-    cat.rotation.y += Math.PI * 2 * dt / 0.75;
-    eyesClosed = true; tailSpeed = 8;
-    if (u >= 1) setState('idle');
-  } else if (state === 'pet') {
-    eyesClosed = true; tailSpeed = 1.2; tailAmp = 0.5;
-    turnToward(camera.position.x, camera.position.z, dt, 3);
-    head.rotation.z = Math.sin(t * 2.5) * 0.18;
-    head.rotation.x = -0.12;
-    body.scale.x = body.scale.z = 1 + Math.sin(t * 50) * 0.008; // 呼嚕呼嚕的震動
-    petLeft -= dt;
-    if (petLeft <= 0) { setPurr(false); setState('idle'); nextIdea = rand(3, 6); }
-  } else if (state === 'chase') {
-    tailSpeed = 6; tailAmp = 0.5;
-    if (!yarn) { setState('idle'); }
-    else {
-      const yp = yarn.mesh.position;
-      turnToward(yp.x, yp.z, dt, 9);
-      const dist = Math.hypot(yp.x - cat.position.x, yp.z - cat.position.z);
-      if (dist > 0.95) { moving = true; moveSpeed = 2.6; }
-      else if (yarn.vel.length() < 0.8) {
-        pounceFrom.copy(cat.position);
-        const dir = tmpV.set(yp.x - cat.position.x, 0, yp.z - cat.position.z).normalize();
-        pounceTo.set(yp.x - dir.x * 0.4, 0, yp.z - dir.z * 0.4);
-        setState('pounce');
-      } else { body.scale.y = 0.9; }                         // 蹲低盯著看
-    }
-  } else if (state === 'pounce') {
-    tailSpeed = 10;
-    if (stateT < 0.2) { body.scale.set(1.12, 0.78, 1.1); }   // 屁股扭扭準備撲
-    else {
-      const u = Math.min((stateT - 0.2) / 0.4, 1);
-      cat.position.lerpVectors(pounceFrom, pounceTo, u);
-      body.position.y = Math.sin(u * Math.PI) * 0.7;
-      body.scale.set(0.92, 1.12, 0.95);
-      if (u >= 1) {
-        const a = cat.rotation.y + rand(-0.9, 0.9);
-        if (yarn) yarn.vel.set(Math.sin(a), 0, Math.cos(a)).multiplyScalar(rand(2.2, 3.2));
-        boop(480);
-        floatEmoji(headWorld(), '✨');
-        setTimeout(() => floatEmoji(headWorld()), 200);
-        setState('happy');
-      }
-    }
-  } else if (state === 'happy') {
-    eyesClosed = true; tailSpeed = 9; tailAmp = 0.55;
-    body.position.y = Math.abs(Math.sin(stateT * 9)) * 0.08;
-    if (stateT > 1.3) { setState('idle'); nextIdea = rand(4, 7); }
-  }
-
-  // 走路：一彈一彈、前腳交替
-  if (moving) {
-    hopT += dt * (moveSpeed > 2 ? 14 : 9);
-    const fwd = tmpV.set(Math.sin(cat.rotation.y), 0, Math.cos(cat.rotation.y));
-    cat.position.addScaledVector(fwd, moveSpeed * dt);
-    clampRoom(cat.position);
-    body.position.y += Math.abs(Math.sin(hopT)) * (moveSpeed > 2 ? 0.12 : 0.07);
-    head.rotation.x = Math.sin(hopT * 2) * 0.05;
-  }
-  paws.forEach((p, i) => {
-    p.position.z = p.userData.baseZ + (moving ? Math.sin(hopT + (i % 2 ? Math.PI : 0)) * 0.1 : 0);
-  });
-
-  // 眨眼
-  eyesOpen.visible = !eyesClosed; eyesHappy.visible = eyesClosed;
-  blinkIn -= dt;
-  if (blinkIn <= 0 && blinkT < 0) { blinkT = 0; blinkIn = rand(2, 5); }
-  let ey = 1;
-  if (blinkT >= 0) { blinkT += dt; ey = Math.abs(Math.cos(blinkT / 0.16 * Math.PI)) * 0.9 + 0.1; if (blinkT > 0.16) blinkT = -1; }
-  eyesOpen.scale.y = ey;
-
-  // 尾巴
-  tail.forEach((s, i) => {
-    const k = i / (tail.length - 1);
-    s.position.set(
-      Math.sin(t * tailSpeed - i * 0.55) * tailAmp * k,
-      0.42 + k * 0.85 - k * k * 0.25,
-      -0.55 - k * 0.32 + k * k * 0.1);
-  });
-
-  catShadow.position.set(cat.position.x, 0.02, cat.position.z);
-  const s = 1 - Math.min(body.position.y, 0.7) * 0.5; catShadow.scale.set(s, s, s);
+  cats.forEach(c => c.update(dt, t));
+  separate();
+  setPurr(cats.some(c => c.state === 'lying' && c.rubLeft > 0));
 }
 
 renderer.setAnimationLoop(() => {
@@ -428,8 +511,6 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
   window.__catOK = true;
 });
-cat.position.set(0.6, 0, 0.6);
-cat.rotation.y = 0.4;
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 </script>
 </body>
