@@ -338,7 +338,7 @@ function makeCat(o) {
     state: 'idle', t: 0, nextIdea: rand(3, 6), blinkIn: rand(1, 4), blinkT: -1, hopT: 0,
     walkTarget: new THREE.Vector3(), pFrom: new THREE.Vector3(), pTo: new THREE.Vector3(),
     lie: 0, rubLeft: 0, lieLeft: 0, petLeft: 0, heartCd: 0, after: null,
-    lieDir: 1, sleepy: false, zzz: 0, fx: 0, partner: null, goal: new THREE.Vector3(), onArrive: null,
+    lieDir: 1, sleepy: false, faint: false, zzz: 0, fx: 0, partner: null, goal: new THREE.Vector3(), onArrive: null,
   };
   hit.userData.cat = C;
   const set = s => { C.state = s; C.t = 0; };
@@ -416,7 +416,7 @@ function makeCat(o) {
     } else if (st === 'flop' || st === 'lying' || st === 'getup') {
       // 先轉向鏡頭，再咚一聲側躺，露出肚子
       turnToward(camera.position.x, camera.position.z, dt, st === 'flop' ? 10 : 3);
-      if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = C.sleepy ? Infinity : C.faint ? 6 : 4.5; } }
+      if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = C.sleepy ? Infinity : C.faint ? 2.5 : 4.5; } }
       if (st === 'getup') {
         C.sleepy = false; C.faint = false;
         C.lie = Math.max(0, C.lie - dt / 0.4);
@@ -508,6 +508,11 @@ function makeCat(o) {
           set('happy');
         }
       }
+    } else if (st === 'dizzy') {                           // 頭暈暈、搖搖晃晃，然後倒下
+      body.rotation.z = Math.sin(C.t * 12) * 0.18;
+      head.rotation.z = Math.sin(C.t * 9) * 0.25;
+      tailSpeed = 0.5; tailAmp = 0.1;
+      if (C.t > 0.9) { C.zzz = 0.2; set('flop'); boop(300); }
     } else if (st === 'sniff') {                           // 低頭聞一聞
       if (food) turnToward(food.pos.x, food.pos.z, dt, 8);
       head.rotation.x = 0.4 + Math.sin(t * 18) * 0.06;
@@ -571,7 +576,7 @@ function makeCat(o) {
     });
 
     // 眨眼
-    const faceX = C.faint && C.lie > 0.5;                // 暈倒 → X X
+    const faceX = C.faint === true;                      // 吃到生魚片暈了 → X X（一定要是 true/false，不然會一直亮著）
     eyesOpen.visible = !eyesClosed && !faceX; eyesHappy.visible = eyesClosed && !faceX; eyesX.visible = faceX;
     brows.visible = st === 'angry' || st === 'bite';     // 生氣、咬人 → 眉毛壓下來
     C.blinkIn -= dt;
@@ -833,14 +838,16 @@ function feed(who, force) {
     walkTo(me, sideOf(me), () => eat(me));
   } else if (kind === 'sashimi') {                       // 生魚片：黑貓暈倒，白貓來吃
     const s = sideOf(blk);
-    walkTo(blk, s, () => sniffThen(blk, () => {
-      say(blk.headWorld(), '😵 暈～');
-      blk.faint = true; blk.zzz = 0.3; blk.set('flop'); boop(300);
+    walkTo(blk, s, () => {
+      eat(blk);                                          // 先吃幾口
+      setTimeout(() => { if (!ok() || blk.state !== 'eat') return;
+        blk.faint = true; blk.set('dizzy'); say(blk.headWorld(), '😵 暈～');   // X X 眼 → 晃一晃 → 倒地
+      }, 1300);
       setTimeout(() => { if (!ok()) return;
         say(wht.headWorld(), '那我吃囉！');
         walkTo(wht, [fx >= blk.root.position.x ? 1 : -1, -0.6], () => eat(wht));   // 站在食物側後方，鏡頭看得到臉
-      }, 900);
-    }));
+      }, 2600);
+    });
   } else if (kind === 'radish') {                        // 菜脯：黑貓兇人
     walkTo(blk, sideOf(blk), () => sniffThen(blk, () => {
       blk.set('angry'); blk.fx = 0; hiss(); say(blk.headWorld(), '哈—！');
