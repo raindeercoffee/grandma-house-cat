@@ -152,39 +152,48 @@ const clampRoom = v => { v.x = THREE.MathUtils.clamp(v.x, BOX.x0, BOX.x1); v.z =
 
 // ---------- 聲音（程式自己合成，不用外部音檔）----------
 let ac = null, purrGain = null, muted = false, purring = false;
+// 背景音樂：小怪獸自製曲〈貓咪在吧檯〉（樂器全是 CC0）。手機規定要先點一下才能出聲。
+const bgm = new Audio('music.mp3');
+bgm.loop = true; bgm.volume = 0.35; bgm.preload = 'auto';
+let bgmStarted = false;
+function playBgm() { if (!muted) bgm.play().then(() => { bgmStarted = true; }).catch(() => {}); }
 function ensureAudio() {
+  if (!bgmStarted) playBgm();
   if (!ac) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     ac = new AC();
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
-    const am = ac.createGain(); am.gain.value = 0.5;
+    // 呼嚕聲：沙沙的雜音一秒抖 24 下。留 150～1100Hz，手機小喇叭才放得出來
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 150;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+    const am = ac.createGain(); am.gain.value = 0.45;
     const lfo = ac.createOscillator(); lfo.frequency.value = 24;
-    const lfoAmt = ac.createGain(); lfoAmt.gain.value = 0.5;
+    const lfoAmt = ac.createGain(); lfoAmt.gain.value = 0.55;
     lfo.connect(lfoAmt).connect(am.gain);
     purrGain = ac.createGain(); purrGain.gain.value = 0;
-    src.connect(lp).connect(am).connect(purrGain).connect(ac.destination);
+    src.connect(hp).connect(lp).connect(am).connect(purrGain).connect(ac.destination);
     src.start(); lfo.start();
   }
   if (ac.state === 'suspended') ac.resume();
 }
 function setPurr(on) {
   if (on === purring) return; purring = on;
-  if (purrGain) purrGain.gain.setTargetAtTime(on && !muted ? 0.5 : 0, ac.currentTime, 0.15);
+  if (purrGain) purrGain.gain.setTargetAtTime(on && !muted ? 1.0 : 0, ac.currentTime, 0.15);
 }
 function boop(f = 520) {
   if (!ac || muted) return;
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-  o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.8, t + 0.12);
-  g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+  o.type = 'triangle'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.8, t + 0.12);
+  g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.3);
 }
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('pointerdown', e => {
   e.stopPropagation(); muted = !muted; soundBtn.textContent = muted ? '🔇' : '🔊';
   const was = purring; purring = !was; setPurr(was);   // 重新套用音量
+  if (muted) bgm.pause(); else playBgm();
 });
 
 // ---------- 飄起來的小愛心 ----------
@@ -637,7 +646,10 @@ renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
   window.__catOK = true;
 });
-document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
+document.addEventListener('visibilitychange', () => {
+  if (ac) document.hidden ? ac.suspend() : ac.resume();
+  if (document.hidden) bgm.pause(); else if (bgmStarted) playBgm();   // 切到別的 App 就暫停音樂
+});
 </script>
 </body>
 </html>
