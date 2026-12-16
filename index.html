@@ -25,6 +25,20 @@
     background:rgba(255,255,255,.88);color:#8a6656;font:inherit;font-size:15px;
     box-shadow:0 4px 14px rgba(200,150,120,.25);transition:transform .12s}
   #secret:active{transform:scale(.92)}
+  #feed{position:fixed;right:72px;top:17px;display:flex;gap:8px}
+  #feed button{height:40px;padding:0 14px;border:none;border-radius:20px;cursor:pointer;
+    background:rgba(255,255,255,.88);color:#8a6656;font:inherit;font-size:14px;white-space:nowrap;
+    box-shadow:0 4px 14px rgba(200,150,120,.25);transition:transform .12s}
+  #feed button:active{transform:scale(.92)}
+  @media (max-width:560px){ #feed{right:14px;top:70px} }
+  .say{position:fixed;pointer-events:none;background:#fff;color:#8a6656;border-radius:16px;padding:6px 14px;
+    font-size:17px;font-weight:bold;white-space:nowrap;box-shadow:0 3px 10px rgba(200,150,120,.35);
+    animation:sayIn 1.9s ease-out forwards}
+  @keyframes sayIn{
+    0%{opacity:0;transform:translate(-50%,-80%) scale(.6)}
+    12%{opacity:1;transform:translate(-50%,-100%) scale(1)}
+    80%{opacity:1;transform:translate(-50%,-100%) scale(1)}
+    100%{opacity:0;transform:translate(-50%,-140%) scale(1)}}
   .pop{position:fixed;pointer-events:none;font-size:28px;animation:floatUp 1.4s ease-out forwards}
   @keyframes floatUp{
     0%{transform:translate(-50%,-50%) scale(.4);opacity:0}
@@ -42,6 +56,10 @@
   <button class="btn" data-cat="1" data-act="belly"><span class="ico">💗</span><span class="txt">摸白貓肚子</span></button>
 </div>
 <button id="sound" aria-label="聲音開關">🔊</button>
+<div id="feed">
+  <button data-feed="0">🍽️ 餵食黑貓</button>
+  <button data-feed="1">🍽️ 餵食白貓</button>
+</div>
 <div id="fail">貓咪沒有出現 😿<br>請確認有連上網路，再重新整理一次。</div>
 
 <script>
@@ -151,7 +169,7 @@ const BOX = { x0: -2.0, x1: LIM, z0: -LIM, z1: 1.5 };
 const clampRoom = v => { v.x = THREE.MathUtils.clamp(v.x, BOX.x0, BOX.x1); v.z = THREE.MathUtils.clamp(v.z, BOX.z0, BOX.z1); return v; };
 
 // ---------- 聲音（程式自己合成，不用外部音檔）----------
-let ac = null, purrGain = null, muted = false, purring = false;
+let ac = null, purrGain = null, muted = false, purring = false, noiseBuf = null;
 // 背景音樂：小怪獸自製曲〈聖誕樹下拆禮物〉規格書版（小麻糬說比較好聽；樂器全是 CC0）。手機規定要先點一下才能出聲。
 const bgm = new Audio('music.mp3');
 bgm.loop = true; bgm.volume = 0.35; bgm.preload = 'auto';
@@ -164,6 +182,7 @@ function ensureAudio() {
     ac = new AC();
     const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
     // 呼嚕聲：沙沙的雜音一秒抖 24 下。留 150～1100Hz，手機小喇叭才放得出來
     const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 150;
@@ -189,6 +208,14 @@ function boop(f = 520) {
   g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.3);
 }
+function hiss() {                                        // 貓咪生氣的「哈—！」
+  if (!ac || muted || !noiseBuf) return;
+  const t = ac.currentTime, src = ac.createBufferSource(), hp = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = noiseBuf; hp.type = 'highpass'; hp.frequency.value = 2200;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+  src.connect(hp).connect(g).connect(ac.destination); src.start(t); src.stop(t + 0.75);
+}
 const soundBtn = document.getElementById('sound');
 soundBtn.addEventListener('pointerdown', e => {
   e.stopPropagation(); muted = !muted; soundBtn.textContent = muted ? '🔇' : '🔊';
@@ -207,6 +234,17 @@ function floatEmoji(worldPos, emoji = '💗') {
   el.style.setProperty('--dx', ((Math.random() - 0.5) * 70) + 'px');
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 1400);
+}
+
+// ---------- 說話泡泡 ----------
+function say(worldPos, text) {
+  tmpV.copy(worldPos).project(camera);
+  const el = document.createElement('div');
+  el.className = 'say'; el.textContent = text;
+  el.style.left = ((tmpV.x + 1) / 2 * innerWidth) + 'px';
+  el.style.top = ((1 - tmpV.y) / 2 * innerHeight) + 'px';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1900);
 }
 
 // ---------- 毛線球 ----------
@@ -263,6 +301,18 @@ function makeCat(o) {
   for (const s of [-1, 1]) {
     const arc = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.02, 6, 16, Math.PI), lineM);
     arc.position.set(s * 0.24, 0.04, 0.5); eyesHappy.add(arc);
+  }
+  // 暈倒的 X X 眼（線條取代眼珠）
+  const eyesX = new THREE.Group(); eyesX.visible = false; head.add(eyesX);
+  for (const s of [-1, 1]) for (const r of [0.785, -0.785]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.02), lineM);
+    bar.position.set(s * 0.24, 0.05, 0.53); bar.rotation.z = r; eyesX.add(bar);
+  }
+  // 生氣的眉毛（往中間壓下來）
+  const brows = new THREE.Group(); brows.visible = false; head.add(brows);
+  for (const s of [-1, 1]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.02), lineM);
+    bar.position.set(s * 0.22, 0.25, 0.48); bar.rotation.z = s * 0.45; brows.add(bar);
   }
   // 腿（短短的膠囊）
   const legs = [];
@@ -326,7 +376,7 @@ function makeCat(o) {
     if (C.heartCd <= 0) { floatEmoji(C.headWorld()); C.heartCd = 0.2; }
   };
   // 走到某個地方，到了再做下一件事
-  C.goTo = (x, z, then) => { C.goal.set(x, 0, z); clampRoom(C.goal); C.onArrive = then; set('goto'); };
+  C.goTo = (x, z, then, speed = 1.5) => { C.goal.set(x, 0, z); clampRoom(C.goal); C.onArrive = then; C.goSpeed = speed; set('goto'); };
   // 毛線球來了
   C.seeYarn = () => {
     if (C.state === 'pounce') return;
@@ -338,7 +388,7 @@ function makeCat(o) {
 
   C.update = (dt, t) => {
     C.t += dt; C.heartCd -= dt;
-    let eyesClosed = false, tailSpeed = 2, tailAmp = 0.35, moving = false, moveSpeed = 0, kneading = false;
+    let eyesClosed = false, tailSpeed = 2, tailAmp = 0.35, moving = false, moveSpeed = 0, kneading = false, fastHop = false;
     body.position.set(0, 0, 0); body.scale.set(1, 1, 1); body.rotation.set(0, 0, 0);
     head.rotation.set(0, 0, 0);
     const st = C.state;
@@ -366,9 +416,9 @@ function makeCat(o) {
     } else if (st === 'flop' || st === 'lying' || st === 'getup') {
       // 先轉向鏡頭，再咚一聲側躺，露出肚子
       turnToward(camera.position.x, camera.position.z, dt, st === 'flop' ? 10 : 3);
-      if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = C.sleepy ? Infinity : 4.5; } }
+      if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = C.sleepy ? Infinity : C.faint ? 6 : 4.5; } }
       if (st === 'getup') {
-        C.sleepy = false;
+        C.sleepy = false; C.faint = false;
         C.lie = Math.max(0, C.lie - dt / 0.4);
         if (C.lie <= 0) { const nx = C.after || 'idle'; C.after = null; C.nextIdea = rand(3, 6); C.lieDir = 1;
           if (typeof nx === 'function') { set('idle'); nx(); } else if (nx === 'pet') { set('idle'); C.pet(); } else set(nx); }
@@ -380,13 +430,21 @@ function makeCat(o) {
           eyesClosed = true; tailSpeed = 0.6;
           C.zzz -= dt; if (C.zzz <= 0) { floatEmoji(C.headWorld(), '💤'); C.zzz = 2.2; }
         }
+        if (C.faint) {                                     // 暈倒：閉眼、頭上轉圈圈
+          eyesClosed = true; tailSpeed = 0.3; tailAmp = 0.1;
+          C.zzz -= dt; if (C.zzz <= 0) { floatEmoji(C.headWorld(), '💫'); C.zzz = 0.9; }
+        }
         if (C.lieLeft <= 0) set('getup');
       }
       tailAmp = 0.25;
     } else if (st === 'goto') {
-      moving = true; moveSpeed = 1.5;
-      turnToward(C.goal.x, C.goal.z, dt, 7);
-      if (Math.hypot(C.goal.x - root.position.x, C.goal.z - root.position.z) < 0.15 || C.t > 6) {
+      // 直直走過去（不靠轉彎追，跑很快時才不會繞圈圈）
+      const gx = C.goal.x - root.position.x, gz = C.goal.z - root.position.z, gd = Math.hypot(gx, gz);
+      const sp = C.goSpeed || 1.5, step = Math.min(gd, sp * dt);
+      if (gd > 0.001) { root.position.x += gx / gd * step; root.position.z += gz / gd * step; }
+      moving = true; moveSpeed = 0; fastHop = sp > 2;
+      if (gd > 0.2) turnToward(C.goal.x, C.goal.z, dt, 10);
+      if (gd < 0.05 || C.t > 6) {
         const f = C.onArrive; C.onArrive = null; set('idle'); if (f) f();
       }
     } else if (st === 'wait') {                            // 乖乖等對方過來（臉朝鏡頭）
@@ -450,6 +508,35 @@ function makeCat(o) {
           set('happy');
         }
       }
+    } else if (st === 'sniff') {                           // 低頭聞一聞
+      if (food) turnToward(food.pos.x, food.pos.z, dt, 8);
+      head.rotation.x = 0.4 + Math.sin(t * 18) * 0.06;
+      if (C.t > 1.1) { const f = C.onSniff; C.onSniff = null; set('idle'); if (f) f(); }
+    } else if (st === 'eat') {                             // 吃吃吃（瞇成 ^ ^）
+      tailSpeed = 7; tailAmp = 0.5; eyesClosed = true;
+      if (food) turnToward(food.pos.x, food.pos.z, dt, 8);
+      head.rotation.x = 0.45 + Math.sin(t * 14) * 0.15;
+      C.fx -= dt;
+      if (C.fx <= 0) { floatEmoji(C.headWorld(), ['😋', '💗', '✨'][Math.floor(Math.random() * 3)]); boop(o.size > 1.2 ? 620 : 840); C.fx = 0.7; }
+      if (food && food.landed) food.left -= dt / 3.2;
+      if (!food || food.left <= 0) { if (food) clearFood(); set('happy'); say(C.headWorld(), '好吃！'); }
+    } else if (st === 'angry') {                           // 生氣：毛炸開、發抖、哈氣
+      turnToward(camera.position.x, camera.position.z, dt, 8);
+      body.scale.set(1.14, 1.1, 1.08);
+      body.position.x = Math.sin(t * 45) * 0.025;
+      head.rotation.x = -0.15;
+      tailSpeed = 25; tailAmp = 0.12;
+      C.fx -= dt; if (C.fx <= 0) { floatEmoji(C.headWorld(), '💢'); C.fx = 0.6; }
+      if (C.t > 2.6) { set('idle'); C.nextIdea = rand(3, 6); clearFood(); }
+    } else if (st === 'bite') {                            // 撲過來咬
+      turnToward(camera.position.x, camera.position.z, dt, 10);
+      const k = Math.max(0, Math.sin(C.t * 11));
+      body.position.z = k * 0.45; body.position.y = k * 0.12;
+      head.rotation.x = -0.25 * k;
+      tailSpeed = 14; tailAmp = 0.4;
+      const n = Math.floor(C.t * 11 / (Math.PI * 2));
+      if (n !== C.chomp) { C.chomp = n; boop(260); floatEmoji(C.headWorld(), '💢'); }
+      if (C.t > 2.0) { set('idle'); C.nextIdea = rand(3, 6); clearFood(); }
     } else if (st === 'happy') {
       eyesClosed = true; tailSpeed = 9; tailAmp = 0.55;
       body.position.y = Math.abs(Math.sin(C.t * 9)) * 0.08;
@@ -470,11 +557,12 @@ function makeCat(o) {
 
     // 走路：一彈一彈、前腳交替
     if (moving) {
+      if (fastHop) C.hopT += dt * 5;                      // 跑很快的時候腳步也快
       C.hopT += dt * (moveSpeed > 2 ? 14 : 9);
       const fwd = tmpV.set(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
       root.position.addScaledVector(fwd, moveSpeed * dt);
       clampRoom(root.position);
-      body.position.y += Math.abs(Math.sin(C.hopT)) * (moveSpeed > 2 ? 0.12 : 0.07);
+      body.position.y += Math.abs(Math.sin(C.hopT)) * (moveSpeed > 2 || fastHop ? 0.12 : 0.07);
       head.rotation.x = Math.sin(C.hopT * 2) * 0.05;
     }
     legs.forEach((p, i) => {
@@ -483,7 +571,9 @@ function makeCat(o) {
     });
 
     // 眨眼
-    eyesOpen.visible = !eyesClosed; eyesHappy.visible = eyesClosed;
+    const faceX = C.faint && C.lie > 0.5;                // 暈倒 → X X
+    eyesOpen.visible = !eyesClosed && !faceX; eyesHappy.visible = eyesClosed && !faceX; eyesX.visible = faceX;
+    brows.visible = st === 'angry' || st === 'bite';     // 生氣、咬人 → 眉毛壓下來
     C.blinkIn -= dt;
     if (C.blinkIn <= 0 && C.blinkT < 0) { C.blinkT = 0; C.blinkIn = rand(2, 5); }
     let ey = 1;
@@ -517,7 +607,7 @@ makeCat({ name: '白貓', size: 1.02, legs: 0, fur: '#fbf7f2', belly: '#ffffff',
 function separate() {
   for (let i = 0; i < cats.length; i++) for (let j = i + 1; j < cats.length; j++) {
     const a = cats[i], b = cats[j];
-    const free = ['idle', 'walk', 'chase', 'spin', 'happy', 'pet'];
+    const free = ['idle', 'walk', 'chase', 'spin', 'happy', 'pet', 'angry', 'bite'];
     if (!free.includes(a.state) || !free.includes(b.state)) continue;   // 舔毛、睡覺時可以靠在一起
     const dx = b.root.position.x - a.root.position.x, dz = b.root.position.z - a.root.position.z;
     const d = Math.hypot(dx, dz) || 0.001, min = 0.6 * (a.size + b.size) + 0.15;
@@ -618,6 +708,159 @@ document.getElementById('secret').addEventListener('pointerdown', e => {
   secretStep = (secretStep + 1) % 3;
 });
 
+// ---------- 餵食：每個按鈕三種食物，隨機出一種 ----------
+function foodTexture(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const plate = () => {                                  // 白盤子
+    g.fillStyle = '#e9ddd2'; g.beginPath(); g.ellipse(128, 196, 112, 42, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(128, 190, 106, 38, 0, 0, Math.PI * 2); g.fill();
+  };
+  const emoji = (ch) => {
+    g.font = '170px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 128, 140);
+  };
+  if (kind === 'floss') {                                // 肉鬆：一小堆金黃色毛毛
+    plate();
+    const cols = ['#c98a4b', '#b8763a', '#dca066', '#a8682f'];
+    g.lineCap = 'round'; g.lineWidth = 5;
+    for (let i = 0; i < 260; i++) {
+      const a = Math.random() * Math.PI, r = Math.random();
+      const x = 128 + Math.cos(a) * 80 * Math.sqrt(r) * (Math.random() < .5 ? 1 : -1), y = 180 - Math.sin(a) * 70 * r;
+      g.strokeStyle = cols[i % 4]; g.beginPath();
+      g.arc(x, y, 6 + Math.random() * 8, Math.random() * 6, Math.random() * 6 + 2); g.stroke();
+    }
+  } else if (kind === 'radish') {                        // 菜脯：一顆顆咖啡黃小丁
+    plate();
+    const cols = ['#d9a441', '#c48a2c', '#e6b85c'];
+    for (let i = 0; i < 70; i++) {
+      const x = 128 + (Math.random() - .5) * 150, y = 175 + (Math.random() - .5) * 40 - Math.random() * 30 * (1 - Math.abs(x - 128) / 80);
+      g.fillStyle = cols[i % 3]; g.beginPath(); g.roundRect(x - 9, y - 9, 18, 18, 5); g.fill();
+    }
+  } else if (kind === 'chicken') {                       // 雞排：一大片金黃色，酥酥的
+    g.fillStyle = '#d1913f'; g.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const a = i / 24 * Math.PI * 2, r = 100 + Math.sin(i * 2.3) * 12;
+      g.lineTo(128 + Math.cos(a) * r, 135 + Math.sin(a) * r * 0.82);
+    }
+    g.fill();
+    g.fillStyle = '#e8ad55'; g.beginPath(); g.ellipse(120, 125, 78, 58, 0, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = Math.random() < .5 ? '#b8762c' : '#f2c779';
+      g.beginPath(); g.arc(128 + (Math.random() - .5) * 170, 135 + (Math.random() - .5) * 130, 3 + Math.random() * 3, 0, 7); g.fill();
+    }
+  } else if (kind === 'douhua') {                        // 豆花：一碗，白豆花＋糖水＋花生
+    g.fillStyle = '#bfe0f2'; g.beginPath(); g.ellipse(128, 120, 110, 40, 0, 0, Math.PI); g.lineTo(60, 210); g.ellipse(128, 210, 68, 22, 0, Math.PI, 0, true); g.fill();
+    g.fillStyle = '#e8c38a'; g.beginPath(); g.ellipse(128, 120, 104, 36, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fffaf0';
+    for (const [x, y] of [[100, 115], [150, 122], [128, 108]]) { g.beginPath(); g.ellipse(x, y, 34, 14, 0, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#b07a45';
+    for (const [x, y] of [[70, 122], [180, 112], [165, 132], [85, 104], [118, 132]]) { g.beginPath(); g.ellipse(x, y, 8, 6, 0.5, 0, Math.PI * 2); g.fill(); }
+  } else if (kind === 'celery') {                        // 芹菜：幾根綠綠的梗＋葉子
+    for (let i = 0; i < 4; i++) {
+      const x = 80 + i * 32, tilt = (i - 1.5) * 0.12;
+      g.save(); g.translate(x, 220); g.rotate(tilt);
+      g.fillStyle = i % 2 ? '#a9d98a' : '#93cc72'; g.beginPath(); g.roundRect(-11, -150, 22, 150, 10); g.fill();
+      g.fillStyle = '#6fb352';
+      for (const [lx, ly] of [[-16, -160], [12, -168], [0, -182]]) { g.beginPath(); g.arc(lx, ly, 15, 0, 7); g.fill(); }
+      g.restore();
+    }
+  } else emoji('🍣');                                    // 生魚片
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const FOOD = {
+  floss:   { name: '肉鬆',  size: 0.85 }, sashimi: { name: '生魚片', size: 0.85 }, radish: { name: '菜脯', size: 0.8 },
+  chicken: { name: '雞排',  size: 1.0  }, douhua:  { name: '豆花',  size: 0.85 }, celery: { name: '芹菜', size: 0.9 },
+};
+let food = null, feedTok = 0;
+function clearFood() {
+  if (!food) return;
+  scene.remove(food.sprite); scene.remove(food.shadow); food.sprite.material.map.dispose(); food.sprite.material.dispose();
+  food = null;
+}
+function dropFood(kind, x, z) {
+  const sz = FOOD[kind].size;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: foodTexture(kind), transparent: true, depthWrite: false }));
+  sprite.scale.set(sz, sz, 1); sprite.position.set(x, 3.6, z); scene.add(sprite);
+  food = { kind, sprite, shadow: blobShadow(0.32 * sz), pos: new THREE.Vector3(x, 0, z), vy: 0, rest: sz * 0.42, landed: false, left: 1 };
+  food.shadow.position.set(x, 0.02, z);
+}
+function updateFood(dt, t) {
+  if (!food) return;
+  const s = food.sprite;
+  if (!food.landed) {                                    // 從上面掉下來，彈一下
+    food.vy -= 14 * dt; s.position.y += food.vy * dt;
+    if (s.position.y <= food.rest) {
+      s.position.y = food.rest;
+      if (food.vy < -2.5) food.vy = -food.vy * 0.3;
+      else { food.landed = true; food.vy = 0; boop(700); say(food.pos.clone().setY(food.rest + 0.6), FOOD[food.kind].name + '！'); }
+    }
+  }
+  const k = Math.max(food.left, 0), sz = FOOD[food.kind].size * (0.35 + 0.65 * k);
+  s.scale.set(sz, sz, 1);
+  // 雞排兩隻搶著吃：被拉來拉去
+  const eaters = cats.filter(c => c.state === 'eat').length;
+  s.position.x = food.pos.x + (eaters > 1 ? Math.sin(t * 9) * 0.12 : 0);
+}
+// 站到食物旁邊（嘴巴碰得到），side 是從食物往外的方向
+function spotNear(c, sx, sz) {
+  const L = Math.hypot(sx, sz) || 1, D = 0.8 * c.size;
+  return [food.pos.x + sx / L * D, food.pos.z + sz / L * D];
+}
+function feed(who, force) {
+  const tok = ++feedTok, ok = () => tok === feedTok;
+  clearFood();
+  cats.forEach(c => { if (['goto', 'sniff', 'eat', 'angry', 'bite'].includes(c.state)) { c.onArrive = null; c.onSniff = null; c.set('idle'); } });
+  const [blk, wht] = cats, me = cats[who], other = cats[1 - who];
+  const kinds = who === 0 ? ['floss', 'sashimi', 'radish'] : ['chicken', 'douhua', 'celery'];
+  const kind = force || kinds[Math.floor(Math.random() * 3)];
+  // 食物掉在這隻貓前面（靠鏡頭那邊）；雞排掉在兩隻中間
+  let fx, fz;
+  if (kind === 'chicken') { fx = (blk.root.position.x + wht.root.position.x) / 2; fz = (blk.root.position.z + wht.root.position.z) / 2 + 0.6; }
+  else { fx = me.root.position.x + camDir.x * 1.4; fz = me.root.position.z + camDir.z * 1.4; }
+  fx = THREE.MathUtils.clamp(fx, BOX.x0 + 1.3, BOX.x1 - 1.3); fz = THREE.MathUtils.clamp(fz, BOX.z0 + 0.9, BOX.z1 - 0.1);
+  dropFood(kind, fx, fz);
+  // 從貓這一側走過去
+  const sideOf = c => [c.root.position.x - fx, c.root.position.z - fz];
+  const walkTo = (c, side, then, speed) => whenFree(c, () => {
+    const [x, z] = spotNear(c, side[0], side[1]);
+    c.goTo(x, z, () => { if (ok()) then(); }, speed);
+  });
+  const sniffThen = (c, then) => { c.set('sniff'); c.onSniff = () => { if (ok()) then(); }; };
+  const eat = c => { c.set('eat'); c.fx = 0.2; };
+
+  if (kind === 'floss' || kind === 'douhua') {           // 肉鬆、豆花：開心吃掉
+    walkTo(me, sideOf(me), () => eat(me));
+  } else if (kind === 'sashimi') {                       // 生魚片：黑貓暈倒，白貓來吃
+    const s = sideOf(blk);
+    walkTo(blk, s, () => sniffThen(blk, () => {
+      say(blk.headWorld(), '😵 暈～');
+      blk.faint = true; blk.zzz = 0.3; blk.set('flop'); boop(300);
+      setTimeout(() => { if (!ok()) return;
+        say(wht.headWorld(), '那我吃囉！');
+        walkTo(wht, [fx >= blk.root.position.x ? 1 : -1, -0.6], () => eat(wht));   // 站在食物側後方，鏡頭看得到臉
+      }, 900);
+    }));
+  } else if (kind === 'radish') {                        // 菜脯：黑貓兇人
+    walkTo(blk, sideOf(blk), () => sniffThen(blk, () => {
+      blk.set('angry'); blk.fx = 0; hiss(); say(blk.headWorld(), '哈—！');
+    }));
+  } else if (kind === 'chicken') {                       // 雞排：兩隻衝過去搶
+    say(blk.headWorld(), '我的！'); setTimeout(() => ok() && say(wht.headWorld(), '我的！'), 350);
+    const dir = blk.root.position.x <= wht.root.position.x ? -1 : 1;
+    walkTo(blk, [dir, 0.15], () => eat(blk), 2.8);
+    walkTo(wht, [-dir, 0.15], () => eat(wht), 2.8);
+  } else if (kind === 'celery') {                        // 芹菜：白貓咬人
+    walkTo(wht, sideOf(wht), () => sniffThen(wht, () => {
+      wht.set('bite'); wht.chomp = -1; say(wht.headWorld(), '咬！😾');
+    }));
+  }
+}
+document.querySelectorAll('#feed button').forEach(b => b.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation(); ensureAudio();
+  feed(+b.dataset.feed);
+}));
+
 // ---------- 每一格畫面 ----------
 const clock = new THREE.Clock();
 function update(dt, t) {
@@ -634,6 +877,7 @@ function update(dt, t) {
     if (sp > 0.001) yarn.mesh.rotateOnWorldAxis(tmpV.set(v.z, 0, -v.x).normalize(), sp * dt / YR);
     yarn.shadow.position.set(p.x, 0.02, p.z);
   }
+  updateFood(dt, t);
   cats.forEach(c => c.update(dt, t));
   separate();
   setPurr(cats.some(c => (c.state === 'lying' && c.rubLeft > 0) || c.state === 'pet' || c.state === 'groomed'));
