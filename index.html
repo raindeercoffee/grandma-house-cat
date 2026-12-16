@@ -152,7 +152,7 @@ const clampRoom = v => { v.x = THREE.MathUtils.clamp(v.x, BOX.x0, BOX.x1); v.z =
 
 // ---------- 聲音（程式自己合成，不用外部音檔）----------
 let ac = null, purrGain = null, muted = false, purring = false;
-// 背景音樂：小怪獸自製曲〈貓咪在吧檯〉（樂器全是 CC0）。手機規定要先點一下才能出聲。
+// 背景音樂：小怪獸自製曲〈聖誕樹下拆禮物〉規格書版（小麻糬說比較好聽；樂器全是 CC0）。手機規定要先點一下才能出聲。
 const bgm = new Audio('music.mp3');
 bgm.loop = true; bgm.volume = 0.35; bgm.preload = 'auto';
 let bgmStarted = false;
