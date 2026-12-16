@@ -812,13 +812,18 @@ function spotNear(c, sx, sz) {
   const L = Math.hypot(sx, sz) || 1, D = 0.8 * c.size;
   return [food.pos.x + sx / L * D, food.pos.z + sz / L * D];
 }
+const bags = [[], []], lastKind = [null, null];
 function feed(who, force) {
   const tok = ++feedTok, ok = () => tok === feedTok;
   clearFood();
   cats.forEach(c => { if (['goto', 'sniff', 'eat', 'angry', 'bite'].includes(c.state)) { c.onArrive = null; c.onSniff = null; c.set('idle'); } });
   const [blk, wht] = cats, me = cats[who], other = cats[1 - who];
   const kinds = who === 0 ? ['floss', 'sashimi', 'radish'] : ['chicken', 'douhua', 'celery'];
-  const kind = force || kinds[Math.floor(Math.random() * 3)];
+  // 抽籤袋：三種都出現過一輪才重洗，不會一直抽到同一種
+  if (!bags[who].length) { bags[who] = kinds.slice().sort(() => Math.random() - 0.5);
+    if (bags[who][bags[who].length - 1] === lastKind[who]) bags[who].reverse(); }   // 新一輪第一個不跟上一個一樣
+  const kind = force || bags[who].pop();
+  lastKind[who] = kind;
   // 食物掉在這隻貓前面（靠鏡頭那邊）；雞排掉在兩隻中間
   let fx, fz;
   if (kind === 'chicken') { fx = (blk.root.position.x + wht.root.position.x) / 2; fz = (blk.root.position.z + wht.root.position.z) / 2 + 0.6; }
