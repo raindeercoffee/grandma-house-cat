@@ -10,13 +10,17 @@
     -webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
   canvas{display:block}
   #bar{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));
-    display:flex;justify-content:center;gap:12px;padding:0 12px}
+    display:flex;justify-content:center;align-items:flex-end;gap:10px;padding:0 10px}
+  .col{flex:1;max-width:140px;display:flex;flex-direction:column;gap:8px}
   .btn{flex:1;max-width:130px;border:none;border-radius:22px;padding:10px 6px 12px;cursor:pointer;
     background:rgba(255,255,255,.92);color:#8a6656;font:inherit;font-size:15px;line-height:1.3;
     box-shadow:0 4px 14px rgba(200,150,120,.3);display:flex;flex-direction:column;align-items:center;gap:2px;
     transition:transform .12s, background .2s}
   .btn:active{transform:scale(.92)}
   .btn .ico{font-size:28px;line-height:1.2;filter:drop-shadow(0 0 1.5px rgba(150,110,100,.6))}
+  .col .btn{max-width:none;flex-direction:row;justify-content:center;gap:5px;padding:9px 4px;
+    font-size:14px;white-space:nowrap}
+  .col .btn .ico{font-size:22px}
   .btn.rub{background:#ffe3ea}
   #sound{position:fixed;right:14px;top:14px;width:46px;height:46px;border-radius:50%;border:none;
     background:rgba(255,255,255,.88);font-size:20px;box-shadow:0 4px 14px rgba(200,150,120,.25);cursor:pointer}
@@ -31,9 +35,15 @@
 </head>
 <body>
 <div id="bar">
-  <button class="btn" data-cat="0"><span class="ico">🖤</span><span class="txt">黑貓倒下</span></button>
+  <div class="col">
+    <button class="btn" data-cat="0" data-act="pet"><span class="ico">🖤</span><span class="txt">摸黑貓</span></button>
+    <button class="btn" data-cat="0" data-act="belly"><span class="ico">💗</span><span class="txt">摸黑貓肚子</span></button>
+  </div>
   <button class="btn" id="yarnBtn"><span class="ico">🧶</span><span class="txt">丟毛線球</span></button>
-  <button class="btn" data-cat="1"><span class="ico">🤍</span><span class="txt">白貓倒下</span></button>
+  <div class="col">
+    <button class="btn" data-cat="1" data-act="pet"><span class="ico">🤍</span><span class="txt">摸白貓</span></button>
+    <button class="btn" data-cat="1" data-act="belly"><span class="ico">💗</span><span class="txt">摸白貓肚子</span></button>
+  </div>
 </div>
 <button id="sound" aria-label="聲音開關">🔊</button>
 <div id="fail">貓咪沒有出現 😿<br>請確認有連上網路，再重新整理一次。</div>
@@ -272,7 +282,7 @@ function makeCat(o) {
     name: o.name, root, body, head, hit, size: o.size, up,
     state: 'idle', t: 0, nextIdea: rand(3, 6), blinkIn: rand(1, 4), blinkT: -1, hopT: 0,
     walkTarget: new THREE.Vector3(), pFrom: new THREE.Vector3(), pTo: new THREE.Vector3(),
-    lie: 0, rubLeft: 0, lieLeft: 0, heartCd: 0, after: null,
+    lie: 0, rubLeft: 0, lieLeft: 0, petLeft: 0, heartCd: 0, after: null,
   };
   hit.userData.cat = C;
   const set = s => { C.state = s; C.t = 0; };
@@ -299,6 +309,15 @@ function makeCat(o) {
     if (C.state !== 'lying') return;
     C.rubLeft = 1.8; C.lieLeft = 5;
     if (C.heartCd <= 0) { floatEmoji(C.bellyWorld(), Math.random() < 0.2 ? '✨' : '💗'); C.heartCd = 0.25; }
+  };
+  // 摸摸頭：冒愛心、尾巴甩甩（躺著的會先爬起來）
+  C.pet = () => {
+    if (C.state === 'pounce') return;
+    if (C.state === 'lying' || C.state === 'flop') { C.after = 'pet'; set('getup'); return; }
+    if (C.state === 'getup') { C.after = 'pet'; return; }
+    if (C.state !== 'pet') set('pet');
+    C.petLeft = 1.8;
+    if (C.heartCd <= 0) { floatEmoji(C.headWorld()); C.heartCd = 0.2; }
   };
   // 毛線球來了
   C.seeYarn = () => {
@@ -342,7 +361,7 @@ function makeCat(o) {
       if (st === 'flop') { C.lie = Math.min(1, C.t / 0.45); if (C.lie >= 1) { set('lying'); C.lieLeft = 4.5; } }
       if (st === 'getup') {
         C.lie = Math.max(0, C.lie - dt / 0.4);
-        if (C.lie <= 0) { const nx = C.after || 'idle'; C.after = null; set(nx); C.nextIdea = rand(3, 6); }
+        if (C.lie <= 0) { const nx = C.after || 'idle'; C.after = null; C.nextIdea = rand(3, 6); if (nx === 'pet') { set('idle'); C.pet(); } else set(nx); }
       }
       if (st === 'lying') {
         C.rubLeft -= dt; C.lieLeft -= dt;
@@ -350,6 +369,13 @@ function makeCat(o) {
         if (C.lieLeft <= 0) set('getup');
       }
       tailAmp = 0.25;
+    } else if (st === 'pet') {
+      eyesClosed = true; tailSpeed = 11; tailAmp = 0.6;
+      turnToward(camera.position.x, camera.position.z, dt, 4);
+      head.rotation.z = Math.sin(t * 3) * 0.2; head.rotation.x = -0.1;
+      body.scale.x = body.scale.z = 1 + Math.sin(t * 50) * 0.008;   // 呼嚕呼嚕的震動
+      C.petLeft -= dt;
+      if (C.petLeft <= 0) { set('idle'); C.nextIdea = rand(3, 6); }
     } else if (st === 'chase') {
       tailSpeed = 6; tailAmp = 0.5;
       if (!yarn) set('idle');
@@ -496,7 +522,9 @@ addEventListener('pointercancel', () => { pressing = false; });
 const catBtns = [...document.querySelectorAll('.btn[data-cat]')];
 catBtns.forEach(b => b.addEventListener('pointerdown', e => {
   e.preventDefault(); ensureAudio();
-  cats[+b.dataset.cat].tap();                            // 站著＝倒下；躺著＝嚕肚子
+  const c = cats[+b.dataset.cat];
+  if (b.dataset.act === 'pet') c.pet();                  // 摸貓：愛心＋尾巴甩
+  else c.tap();                                          // 摸肚子：站著＝倒下；躺著＝嚕肚子
 }));
 document.getElementById('yarnBtn').addEventListener('pointerdown', e => {
   e.preventDefault(); ensureAudio();
@@ -508,11 +536,8 @@ function updateButtons() {
   const key = lying.join();
   if (key === lastLabels) return;
   lastLabels = key;
-  catBtns.forEach(b => {
-    const i = +b.dataset.cat, name = cats[i].name;
-    b.classList.toggle('rub', lying[i]);
-    b.querySelector('.ico').textContent = lying[i] ? '💗' : (i === 0 ? '🖤' : '🤍');
-    b.querySelector('.txt').textContent = lying[i] ? '嚕' + name + '肚子' : name + '倒下';
+  catBtns.forEach(b => {                                 // 躺著時「摸肚子」按鈕變粉紅色
+    if (b.dataset.act === 'belly') b.classList.toggle('rub', lying[+b.dataset.cat]);
   });
 }
 
@@ -534,7 +559,7 @@ function update(dt, t) {
   }
   cats.forEach(c => c.update(dt, t));
   separate();
-  setPurr(cats.some(c => c.state === 'lying' && c.rubLeft > 0));
+  setPurr(cats.some(c => (c.state === 'lying' && c.rubLeft > 0) || c.state === 'pet'));
   updateButtons();
 }
 
